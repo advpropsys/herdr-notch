@@ -10,6 +10,17 @@ final class Panel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// Holds the SwiftUI view at the open window's size, centred and pinned to the top, whatever size the window is.
+/// If the view resized with the window, SwiftUI could take in the new size in the same update that opens the panel.
+/// It then animated the notch from the middle of the small window to the middle of the large one, and the panel
+/// slid in from the side.
+final class Stage: NSView {
+    override func resizeSubviews(withOldSize _: NSSize) { place() }
+    func place() {
+        for v in subviews { v.setFrameOrigin(NSPoint(x: (bounds.width - v.frame.width) / 2, y: bounds.height - v.frame.height)) }
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = Store()
     var panel: Panel!
@@ -33,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = true
-        panel.contentView = NSHostingView(rootView: RootView(store: store, geo: geo))
+        mount()
         panel.orderFrontRegardless()
         store.start()
         // The pointer is checked 40 times a second only while it is on the notch or the panel is open or closing.
@@ -46,9 +57,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             self.layoutForScreen()
-            self.panel.contentView = NSHostingView(rootView: RootView(store: self.store, geo: self.geo))
+            self.mount()
             self.panel.setFrame(self.windowLarge ? self.largeFrame : self.smallFrame, display: true)
         }
+    }
+
+    /// Puts the views in the window. Done again when the screen changes, because their sizes come from the screen.
+    func mount() {
+        let host = NSHostingView(rootView: RootView(store: store, geo: geo))
+        host.setFrameSize(largeFrame.size)
+        let stage = Stage()
+        stage.addSubview(host)
+        panel.contentView = stage
+        stage.place()
     }
 
     func layoutForScreen() {
